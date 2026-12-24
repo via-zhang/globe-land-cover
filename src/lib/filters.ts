@@ -5,8 +5,8 @@ import type { Country, Filters, PointIndex } from './types'
  * Translate the filter state into a MapLibre expression.
  *
  * Every filter runs in the style layer rather than by rebuilding the source,
- * so changing a date or a cover chip costs one setFilter call on 60,791
- * features instead of a re-parse.
+ * so changing a date or a cover class costs one setFilter call instead of a
+ * re-parse of every feature.
  */
 export function toMapFilter(filters: Filters, countries: Country[]): FilterSpecification {
   const clauses: ExpressionSpecification[] = []
@@ -36,38 +36,28 @@ export function toMapFilter(filters: Filters, countries: Country[]): FilterSpeci
   return ['all', ...clauses] as FilterSpecification
 }
 
-/** Same predicate as the map filter, for the "showing N of M" counter. */
-export function countMatching(
+/** The same predicate as the map filter, for the count, the list and the panel. */
+export function createMatcher(
   points: PointIndex,
   filters: Filters,
   countries: Country[],
-): number {
-  const countryIndex = filters.country
-    ? countries.findIndex((country) => country.code === filters.country)
-    : -1
-  if (filters.country && countryIndex < 0) return 0
+): (index: number) => boolean {
+  const { from, to, cover, includeUnclassified, photosOnly } = filters
+  // 255 marks "no country" in the index, so an unknown code must not become it.
+  const country = filters.country
+    ? countries.findIndex((entry) => entry.code === filters.country)
+    : null
 
-  const cover = filters.cover
-  let total = 0
+  return (index) => {
+    if (from !== null && points.d[index] < from) return false
+    if (to !== null && points.d[index] > to) return false
+    if (country !== null && points.cc[index] !== country) return false
+    if (photosOnly && points.pc[index] === 0) return false
 
-  for (let i = 0; i < points.fid.length; i += 1) {
-    if (filters.from !== null && points.d[i] < filters.from) continue
-    if (filters.to !== null && points.d[i] > filters.to) continue
-    if (filters.country && points.cc[i] !== countryIndex) continue
-    if (filters.photosOnly && points.pc[i] === 0) continue
-
-    const groups = points.lc[i]
-    if (cover.length > 0) {
-      const matches =
-        cover.some((id) => groups.includes(id)) ||
-        (filters.includeUnclassified && groups.length === 0)
-      if (!matches) continue
-    } else if (!filters.includeUnclassified && groups.length === 0) {
-      continue
-    }
-    total += 1
+    const groups = points.lc[index]
+    if (groups.length === 0) return includeUnclassified
+    return cover.length === 0 || cover.some((id) => groups.includes(id))
   }
-  return total
 }
 
 export function isActive(filters: Filters): boolean {
@@ -79,29 +69,4 @@ export function isActive(filters: Filters): boolean {
     !filters.includeUnclassified ||
     filters.photosOnly
   )
-}
-
-/** Does this observation survive the current filters? */
-export function matchesFilters(
-  index: number,
-  points: PointIndex,
-  filters: Filters,
-  countries: Country[],
-): boolean {
-  if (filters.from !== null && points.d[index] < filters.from) return false
-  if (filters.to !== null && points.d[index] > filters.to) return false
-  if (filters.country) {
-    const countryIndex = countries.findIndex((country) => country.code === filters.country)
-    if (points.cc[index] !== countryIndex) return false
-  }
-  if (filters.photosOnly && points.pc[index] === 0) return false
-
-  const groups = points.lc[index]
-  if (filters.cover.length > 0) {
-    return (
-      filters.cover.some((id) => groups.includes(id)) ||
-      (filters.includeUnclassified && groups.length === 0)
-    )
-  }
-  return filters.includeUnclassified || groups.length > 0
 }

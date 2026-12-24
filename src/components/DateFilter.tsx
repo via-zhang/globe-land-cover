@@ -76,16 +76,12 @@ export default function DateFilter({ meta, filters, onChange, calendar }: Props)
       ),
       to: null,
     },
-    {
-      label: '2025',
-      from: dateToDay(meta.epoch, new Date(2025, 0, 1)),
-      to: dateToDay(meta.epoch, new Date(2025, 11, 31)),
-    },
-    {
-      label: '2024',
-      from: dateToDay(meta.epoch, new Date(2024, 0, 1)),
-      to: dateToDay(meta.epoch, new Date(2024, 11, 31)),
-    },
+    // The two most recent years with data.
+    ...[dataEnd.getFullYear(), dataEnd.getFullYear() - 1].map((year) => ({
+      label: String(year),
+      from: dateToDay(meta.epoch, new Date(year, 0, 1)),
+      to: dateToDay(meta.epoch, new Date(year, 11, 31)),
+    })),
   ]
 
   return (
@@ -93,7 +89,6 @@ export default function DateFilter({ meta, filters, onChange, calendar }: Props)
       label="Date"
       summary={summary}
       active={filters.from !== null || filters.to !== null}
-      width="w-[19rem]"
     >
       {() => (
         <div>
@@ -109,7 +104,7 @@ export default function DateFilter({ meta, filters, onChange, calendar }: Props)
                     setMonth(new Date(target.getFullYear(), target.getMonth(), 1))
                   }
                 }}
-                className="rounded border border-line bg-raised px-2 py-1 text-[11px] text-ink-muted transition hover:border-leaf/40 hover:text-leaf"
+                className="btn px-2"
               >
                 {preset.label}
               </button>
@@ -128,22 +123,18 @@ export default function DateFilter({ meta, filters, onChange, calendar }: Props)
             density={density}
           />
 
-          <p className="mt-2 border-t border-line-soft pt-2 text-[11px] leading-relaxed text-ink-faint">
-            {from && !to ? (
-              <>Showing {short(from)} onward. Click a second date to close the range.</>
-            ) : (
-              <>Click a date to filter from then to today. Click a second for a range.</>
-            )}
-            <br />
-            Shading shows how many observations fall on each day. Records run{' '}
-            {short(dataStart)} – {short(dataEnd)}.
+          <p className="mt-2 border-t border-line pt-2 text-sm text-ink-soft">
+            {from && !to
+              ? `Showing ${short(from)} onward. Pick a second date to end the range.`
+              : 'Pick a date to start from, then a second to end the range.'}{' '}
+            Darker days have more observations.
           </p>
 
           {(filters.from !== null || filters.to !== null) && (
             <button
               type="button"
               onClick={() => onChange({ from: null, to: null })}
-              className="mt-2 w-full rounded border border-line py-1.5 text-[11px] text-ink-muted transition hover:border-leaf/40 hover:text-leaf"
+              className="btn mt-2 w-full"
             >
               Clear dates
             </button>

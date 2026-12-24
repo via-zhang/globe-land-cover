@@ -1,144 +1,164 @@
-@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap');
 @import 'tailwindcss';
+@import '@fontsource-variable/national-park/wght.css';
 @import 'maplibre-gl/dist/maplibre-gl.css';
 
+/*
+ * A survey sheet: pale land, white panels, dark green-black ink. The land
+ * cover classes are the only strong colours, and `mark` is reserved for the
+ * one thing that is selected, like the overlay ink on a nautical chart.
+ */
 @theme {
-  --color-base: #06080b;
-  --color-surface: #0b0f14;
-  --color-raised: #121922;
-  --color-line: #1e2833;
-  --color-line-soft: #151d26;
+  --color-land: #f3f4ef;
+  /* Around the globe: apart from both land and sea, so its edge stays visible. */
+  --color-surround: #dfe3da;
+  --color-water: #d3dfe3;
+  --color-sheet: #ffffff;
+  --color-wash: #eceee7;
+  --color-line: #cbd1ca;
+  --color-edge: #7a867e;
 
-  --color-ink: #e6ecf3;
-  --color-ink-muted: #8695a6;
-  --color-ink-faint: #56636f;
+  --color-ink: #1b2a24;
+  --color-ink-soft: #4b5a52;
+  --color-mark: #8a1a9b;
 
-  --color-leaf: #86efac;
-  --color-leaf-deep: #22c55e;
-  --color-leaf-dim: #2f5f43;
-
-  --color-orbit: #e3a857;
-  --color-orbit-dim: #5c421f;
-
-  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, monospace;
+  --font-sans: 'National Park Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI',
+    Roboto, sans-serif;
 }
 
 @layer base {
+  :root {
+    color-scheme: light;
+  }
+
+  /* The same sheet at dusk: green-greys, never black. */
+  :root[data-theme='dark'] {
+    color-scheme: dark;
+    --color-land: #3b4740;
+    --color-surround: #2a332e;
+    --color-water: #1e2d32;
+    --color-sheet: #1f2723;
+    --color-wash: #2e3933;
+    --color-line: #414e47;
+    --color-edge: #84938a;
+    --color-ink: #edf1ec;
+    --color-ink-soft: #b3bfb7;
+    --color-mark: #e79bf5;
+  }
+
   html,
-  body,
+  body {
+    height: 100%;
+  }
+
+  /* dvh follows mobile browser toolbars; older browsers use the 100% above. */
   #root {
     height: 100%;
+    height: 100dvh;
   }
 
   body {
     margin: 0;
-    background: var(--color-base);
+    background: var(--color-land);
     color: var(--color-ink);
     font-family: var(--font-sans);
-    -webkit-font-smoothing: antialiased;
+    font-variant-numeric: tabular-nums;
     overscroll-behavior: none;
   }
 
-  ::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
-  }
-  ::-webkit-scrollbar-track {
-    background: transparent;
-  }
-  ::-webkit-scrollbar-thumb {
-    background: var(--color-line);
-    border-radius: 6px;
-    border: 3px solid var(--color-base);
-  }
-  ::-webkit-scrollbar-thumb:hover {
-    background: #2b3846;
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-leaf);
+    outline: 2px solid var(--color-ink);
     outline-offset: 2px;
   }
 }
 
 @layer components {
-  .panel-scroll {
-    scrollbar-gutter: stable;
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.25rem;
+    padding: 0.25rem 0.75rem;
+    border: 1px solid var(--color-edge);
+    border-radius: 3px;
+    background: var(--color-sheet);
+    color: var(--color-ink);
+    font-size: 0.875rem;
+  }
+  .btn:hover:not(:disabled, [aria-pressed='true']) {
+    background: var(--color-wash);
+  }
+  .btn:disabled {
+    opacity: 0.4;
+  }
+  .btn[aria-pressed='true'] {
+    border-color: var(--color-ink);
+    background: var(--color-ink);
+    color: var(--color-sheet);
   }
 
-  /*
-   * Fine-grained noise over the chrome surfaces. Deliberately not applied
-   * over the panorama or the satellite tiles, where it would degrade the
-   * imagery the tool exists to show.
-   */
-  .grain {
-    position: relative;
-    isolation: isolate;
-  }
-  .grain::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    opacity: 0.045;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+  /* Fingers need more room than a cursor does. */
+  @media (pointer: coarse) {
+    .btn {
+      min-height: 2.75rem;
+    }
   }
 
-  /* A 1px highlight along the top edge, the way lit panel metal catches light. */
-  .lit-edge {
-    box-shadow: inset 0 1px 0 0 rgb(255 255 255 / 0.045);
+  /* The outline carries the pale classes, which are faint on white. */
+  .swatch {
+    display: inline-block;
+    flex-shrink: 0;
+    width: 0.75rem;
+    height: 0.75rem;
+    border: 1px solid var(--color-ink);
+    border-radius: 50%;
   }
 
-  /*
-   * Dotted measuring rule that trails every section title. Needs to read as a
-   * deliberate mark, so it sits well above the border colour.
-   */
-  .tick-rule {
-    background-image: repeating-linear-gradient(
-      to right,
-      rgb(214 231 246 / 0.18) 0 1px,
-      transparent 1px 6px
-    );
+  .maplibregl-map {
+    font-family: var(--font-sans) !important;
   }
-
-  /* Light falls off where the map meets the panel. */
-  .map-vignette {
-    pointer-events: none;
-    position: absolute;
-    inset: 0;
-    z-index: 5;
-    box-shadow: inset 0 0 160px 24px rgb(3 5 8 / 0.72);
+  .maplibregl-map {
+    background: var(--color-surround);
   }
-
-  /* MapLibre ships light-theme chrome; restyle it for the dark basemap. */
+  /* MapLibre draws its controls for a light page only. */
+  .maplibregl-ctrl-attrib,
+  .maplibregl-ctrl-scale {
+    background-color: var(--color-sheet) !important;
+    color: var(--color-ink) !important;
+    border-color: var(--color-ink) !important;
+  }
+  [data-theme='dark'] .maplibregl-ctrl-icon,
+  [data-theme='dark'] .maplibregl-ctrl-attrib-button {
+    filter: invert(1);
+  }
   .maplibregl-ctrl-group {
-    background: var(--color-surface) !important;
-    border: 1px solid var(--color-line) !important;
-    box-shadow: 0 8px 24px rgb(0 0 0 / 0.5) !important;
+    background: var(--color-sheet) !important;
+    border: 1px solid var(--color-edge) !important;
+    border-radius: 3px !important;
+    box-shadow: none !important;
   }
-  .maplibregl-ctrl-group button + button {
-    border-top: 1px solid var(--color-line) !important;
+  .maplibregl-ctrl-group button {
+    width: 36px !important;
+    height: 36px !important;
   }
-  .maplibregl-ctrl-group button .maplibregl-ctrl-icon {
-    filter: invert(1) brightness(0.86);
-  }
-  .maplibregl-ctrl-attrib {
-    background: rgb(6 8 11 / 0.82) !important;
-    color: var(--color-ink-faint) !important;
-    font-family: var(--font-mono) !important;
-    font-size: 9px !important;
+  /* Leave the map key its corner. */
+  @media (width >= 64rem) {
+    .maplibregl-ctrl-bottom-right {
+      max-width: calc(100% - 18.5rem);
+    }
   }
   .maplibregl-ctrl-attrib a {
-    color: var(--color-ink-muted) !important;
+    color: var(--color-ink) !important;
   }
-  .maplibregl-ctrl-scale {
-    background: rgb(6 8 11 / 0.7) !important;
-    border-color: var(--color-line) !important;
-    color: var(--color-ink-muted) !important;
-    font-family: var(--font-mono) !important;
-    font-size: 10px !important;
+  @media (pointer: coarse) {
+    .maplibregl-ctrl-group button {
+      width: 44px !important;
+      height: 44px !important;
+    }
   }
 }
 

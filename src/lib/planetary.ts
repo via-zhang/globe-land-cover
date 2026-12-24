@@ -5,17 +5,24 @@
  * so the browser talks to them directly - no key, no proxy.
  *
  *   STAC search  /api/stac/v1/search              which scenes cover the point
- *   Data API     /api/data/v1/item/bbox/...png    a rendered 1 km chip
- *                /api/data/v1/item/point/...      the pixel value at the point
+ *   Data API     /api/data/v1/item/bbox/...png    a rendered 2 km chip
+ *                /api/data/v1/item/point/...      elevation, to scale the DEM chip
+ *
+ * Published positions are rounded to about 1 km, so a 2 km square always holds
+ * the real site, but the pixel at its centre is not the site. Do not present
+ * point values as measurements of the observation.
  */
 
 const STAC = 'https://planetarycomputer.microsoft.com/api/stac/v1'
 const DATA = 'https://planetarycomputer.microsoft.com/api/data/v1'
 
+/** Side of the square each chip covers. */
+export const CHIP_METERS = 2000
+
 export type BBox = [number, number, number, number]
 
 /** Square of `meters` on a side, centred on the observation. */
-export function bboxAround(lon: number, lat: number, meters = 1000): BBox {
+export function bboxAround(lon: number, lat: number, meters: number): BBox {
   const halfLat = meters / 2 / 111_320
   const halfLon = halfLat / Math.max(Math.cos((lat * Math.PI) / 180), 1e-6)
   return [lon - halfLon, lat - halfLat, lon + halfLon, lat + halfLat]
@@ -77,31 +84,14 @@ async function pointValue(
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
-/** ESA WorldCover 10 m class codes. */
-const WORLDCOVER_CLASSES: Record<number, string> = {
-  10: 'Tree cover',
-  20: 'Shrubland',
-  30: 'Grassland',
-  40: 'Cropland',
-  50: 'Built-up',
-  60: 'Bare / sparse vegetation',
-  70: 'Snow and ice',
-  80: 'Permanent water bodies',
-  90: 'Herbaceous wetland',
-  95: 'Mangroves',
-  100: 'Moss and lichen',
-}
-
 export interface Chip {
   key: string
   title: string
   collection: string
-  /** Rendered 1 km image, or null when nothing covers this point. */
+  /** Rendered 2 km image, or null when nothing covers this point. */
   imageUrl: string | null
   /** Scene date, where the layer has one. */
   date?: string
-  /** Pixel value at the observation, already formatted. */
-  readout?: { label: string; value: string }
   /** Extra context, e.g. cloud cover or the sensor. */
   note?: string
   /** Shown instead of an image when the layer has no coverage here. */
@@ -175,8 +165,7 @@ async function missingFraction(url: string, signal: AbortSignal): Promise<number
 
 /**
  * Above this share of missing data a tile is dropped rather than shown. The
- * Planetary Computer renders gaps as transparent pixels, which over the dark
- * panel read as a blacked-out square.
+ * Planetary Computer renders gaps as transparent pixels, which read as a hole.
  */
 const MAX_MISSING = 0.3
 
@@ -241,14 +230,6 @@ async function sentinel2(
   if (!item) return []
 
   const ndviExpression = '(B08-B04)/(B08+B04)'
-  const ndvi = await pointValue(
-    'sentinel-2-l2a',
-    item.id,
-    lon,
-    lat,
-    { expression: ndviExpression, asset_as_band: 'true' },
-    signal,
-  )
 
   return [
     {
@@ -274,10 +255,6 @@ async function sentinel2(
         rescale: '-1,1',
         colormap_name: 'rdylgn',
       }),
-      readout:
-        ndvi === null
-          ? undefined
-          : { label: 'NDVI at point', value: ndvi.toFixed(2) },
     },
   ]
 }
@@ -344,7 +321,7 @@ async function elevation(
     }
   }
 
-  // Rescale around the local elevation, otherwise a 1 km chip of gentle
+  // Rescale around the local elevation, otherwise a chip of gentle
   // terrain renders as one flat colour.
   const metres = await pointValue('cop-dem-glo-30', item.id, lon, lat, { assets: 'data' }, signal)
   const centre = metres ?? 0
@@ -358,16 +335,10 @@ async function elevation(
       rescale: `${(centre - 60).toFixed(0)},${(centre + 60).toFixed(0)}`,
       colormap_name: 'terrain',
     }),
-    readout:
-      metres === null
-        ? undefined
-        : { label: 'Elevation at point', value: `${metres.toFixed(1)} m` },
   }
 }
 
 async function worldCover(
-  lon: number,
-  lat: number,
   bbox: BBox,
   signal: AbortSignal,
 ): Promise<Chip> {
@@ -384,7 +355,6 @@ async function worldCover(
     }
   }
 
-  const code = await pointValue('esa-worldcover', item.id, lon, lat, { assets: 'map' }, signal)
   return {
     key: 'worldcover',
     title: 'ESA WorldCover',
@@ -395,13 +365,6 @@ async function worldCover(
       assets: 'map',
       colormap_name: 'esa-worldcover',
     }),
-    readout:
-      code === null
-        ? undefined
-        : {
-            label: 'Class at point',
-            value: WORLDCOVER_CLASSES[code] ?? `Class ${code}`,
-          },
   }
 }
 
@@ -414,7 +377,7 @@ export async function loadChips(
   measuredDate: string,
   signal: AbortSignal,
 ): Promise<Chip[]> {
-  const bbox = bboxAround(lon, lat, 1000)
+  const bbox = bboxAround(lon, lat, CHIP_METERS)
   const target = Date.parse(`${measuredDate.slice(0, 10)}T00:00:00Z`)
   const preSentinel = target < SENTINEL2_START
 
@@ -442,7 +405,7 @@ export async function loadChips(
   const settled = await Promise.allSettled([
     optical(),
     elevation(lon, lat, bbox, signal).then((chip) => [chip]),
-    worldCover(lon, lat, bbox, signal).then((chip) => [chip]),
+    worldCover(bbox, signal).then((chip) => [chip]),
   ])
   const chips = settled.flatMap((result) => (result.status === 'fulfilled' ? result.value : []))
 
@@ -456,5 +419,3 @@ export async function loadChips(
   )
   return checked.filter((chip): chip is Chip => chip !== null)
 }
-
-export { WORLDCOVER_CLASSES }

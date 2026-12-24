@@ -1,8 +1,8 @@
-import { ATTRIBUTE_SECTIONS, formatCoordinate, formatValue, label } from '../lib/format'
+import { formatValue, label } from '../lib/format'
 import type { Observation } from '../lib/types'
-import { Field, Pill, Section } from './ui'
+import { Section } from './ui'
 
-const BOOLEAN_COLUMNS = [
+const CONDITIONS = [
   'DryGround',
   'Muddy',
   'StandingWater',
@@ -10,67 +10,45 @@ const BOOLEAN_COLUMNS = [
   'RainingSnowing',
   'LeavesOnTrees',
 ]
+const RECORD = ['CountryName', 'Elevation', 'DataSource']
+
+function Fields({ columns, observation }: { columns: string[]; observation: Observation }) {
+  return (
+    <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
+      {columns.map((column) => (
+        <div key={column} className="min-w-0">
+          <dt className="text-sm text-ink-soft">{label(column)}</dt>
+          <dd className="break-words">{formatValue(column, observation[column])}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
 
 export default function Attributes({ observation }: { observation: Observation }) {
+  const has = (column: string) => observation[column] !== undefined
+  const conditions = CONDITIONS.filter(has)
+
   return (
     <>
-      {ATTRIBUTE_SECTIONS.map((section) => {
-        const present = section.columns.filter((column) => observation[column] !== undefined)
-        if (present.length === 0 && section.title !== 'Location') return null
-
-        if (section.title === 'Surface conditions') {
-          return (
-            <Section key={section.title} title={section.title}>
-              <div className="flex flex-wrap gap-1.5">
-                {BOOLEAN_COLUMNS.filter((column) => observation[column] !== undefined).map(
-                  (column) => {
-                    const yes = observation[column] === 'true'
-                    return (
-                      <Pill key={column} tone={yes ? 'yes' : 'no'}>
-                        {yes ? '✓' : '·'} {label(column)}
-                      </Pill>
-                    )
-                  },
-                )}
-              </div>
-            </Section>
-          )
-        }
-
-        return (
-          <Section key={section.title} title={section.title}>
-            <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
-              {section.title === 'Location' && (
-                <div className="col-span-2">
-                  <Field
-                    label="Coordinates"
-                    value={
-                      <span className="font-mono text-[12px]">
-                        {formatCoordinate(observation.lon, observation.lat)}
-                      </span>
-                    }
-                  />
-                </div>
-              )}
-              {present.map((column) => (
-                <Field
-                  key={column}
-                  label={label(column)}
-                  value={formatValue(column, observation[column])}
-                />
-              ))}
-            </dl>
-          </Section>
-        )
-      })}
-
       {observation.FieldNotes !== undefined && (
         <Section title="Field notes">
-          <p className="text-[13px] leading-relaxed whitespace-pre-wrap text-ink">
+          <p className="leading-relaxed break-words whitespace-pre-wrap">
             {String(observation.FieldNotes)}
           </p>
         </Section>
       )}
+      {conditions.length > 0 && (
+        <Section title="Conditions on the day">
+          <Fields columns={conditions} observation={observation} />
+        </Section>
+      )}
+      <Section title="Record">
+        <Fields columns={RECORD.filter(has)} observation={observation} />
+        <p className="mt-4 text-sm text-ink-soft">
+          Many observations are made at home, so positions here are rounded to about 1 km.
+        </p>
+      </Section>
     </>
   )
 }

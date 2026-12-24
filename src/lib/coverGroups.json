@@ -1,0 +1,10 @@
+[
+  { "id": 0, "label": "Forest / Trees", "color": "#154a1c", "aliases": ["Trees", "Woodland", "Closed Forest"] },
+  { "id": 1, "label": "Grassland / Herbaceous", "color": "#7fb505", "aliases": ["Herbaceous/Grassland", "Herbaceous Vegetation"] },
+  { "id": 2, "label": "Shrubland", "color": "#975e1d", "aliases": ["Shrubs", "Shrubland or Thicket", "Dwarf-Shrubland or Dwarf-Thicket"] },
+  { "id": 3, "label": "Cultivated", "color": "#fcd50d", "aliases": ["Cultivated", "Cultivated Land"] },
+  { "id": 4, "label": "Barren", "color": "#d4a9a1", "aliases": ["Barren", "Barren Land"] },
+  { "id": 5, "label": "Urban", "color": "#e6497b", "aliases": ["Urban"] },
+  { "id": 6, "label": "Open Water", "color": "#3d8bce", "aliases": ["Open Water"] },
+  { "id": 7, "label": "Wetland", "color": "#23dafc", "aliases": ["Wetland", "Wetlands"] }
+]

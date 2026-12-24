@@ -28,8 +28,8 @@ export async function loadBootstrap(): Promise<Bootstrap> {
 }
 
 /**
- * Full attributes live in fixed-size shards so a click fetches ~40 KB gzipped
- * instead of the 91 MB the complete attribute table would cost.
+ * Attributes live in fixed-size shards, so a click fetches one small file
+ * instead of the whole attribute table.
  */
 const shardCache = new Map<number, Promise<Map<number, Observation>>>()
 

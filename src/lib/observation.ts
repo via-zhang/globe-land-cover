@@ -26,7 +26,7 @@ export function photoUrl(value: unknown): string | null {
   const text = value.trim()
   if (SENTINELS.has(text.toLowerCase())) return null
   const first = text.split(/[;,\s]+/)[0]?.trim() ?? ''
-  return first.toLowerCase().startsWith('http') ? first : null
+  return first.startsWith('https://data.globe.gov/') ? first : null
 }
 
 /** data.globe.gov serves small.jpg beside original.jpg; useful as a placeholder. */
@@ -77,28 +77,4 @@ export function parseClassifications(value: unknown): Classification[] {
     })
   }
   return out.sort((a, b) => b.percent - a.percent)
-}
-
-/** Colour ramp shared by the cover chips and the classification bars. */
-export const GROUP_COLORS: Record<string, string> = {
-  Trees: '#2f9e58',
-  Woodland: '#2f9e58',
-  'Closed Forest': '#2f9e58',
-  'Herbaceous/Grassland': '#a3c556',
-  'Herbaceous Vegetation': '#a3c556',
-  Shrubs: '#c99a3f',
-  'Shrubland or Thicket': '#c99a3f',
-  'Dwarf-Shrubland or Dwarf-Thicket': '#c99a3f',
-  Cultivated: '#e0b33a',
-  'Cultivated Land': '#e0b33a',
-  Barren: '#b08968',
-  'Barren Land': '#b08968',
-  Urban: '#c96f6f',
-  'Open Water': '#4a9fd8',
-  Wetland: '#5ec0b0',
-  Wetlands: '#5ec0b0',
-}
-
-export function groupColor(group: string): string {
-  return GROUP_COLORS[group] ?? '#6b7c8f'
 }

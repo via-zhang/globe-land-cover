@@ -82,19 +82,18 @@ export default function LocatorGlobe({ lon, lat, outlines, size = 56 }: Props) {
         lat >= 0 ? 'north' : 'south'
       }, ${Math.abs(lon).toFixed(1)} degrees ${lon >= 0 ? 'east' : 'west'}`}
     >
-      <circle cx={radius} cy={radius} r={radius - 0.5} fill="#0d1620" />
-      <path d={land} fill="none" stroke="#3f5468" strokeWidth={0.7} strokeLinejoin="round" />
+      <circle cx={radius} cy={radius} r={radius - 0.5} fill="var(--color-water)" />
+      <path d={land} fill="var(--color-land)" stroke="var(--color-edge)" strokeWidth={0.6} strokeLinejoin="round" />
       <circle
         cx={radius}
         cy={radius}
         r={radius - 0.5}
         fill="none"
-        stroke="#243240"
+        stroke="var(--color-ink)"
         strokeWidth={1}
       />
       {/* The observation is always dead centre by construction. */}
-      <circle cx={radius} cy={radius} r={2.6} fill="#86efac" />
-      <circle cx={radius} cy={radius} r={5.5} fill="none" stroke="#86efac" strokeOpacity={0.45} />
+      <circle cx={radius} cy={radius} r={3} fill="var(--color-mark)" />
     </svg>
   )
 }

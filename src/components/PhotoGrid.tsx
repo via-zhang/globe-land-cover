@@ -1,87 +1,63 @@
-import { useState } from 'react'
-import { DIRECTION_LABEL, DIRECTIONS, type Direction } from '../lib/observation'
+import { useEffect, useRef, useState } from 'react'
+import { DIRECTION_LABEL, DIRECTIONS, previewUrl, type Direction } from '../lib/observation'
 
-interface Props {
-  photos: Record<Direction, string | null>
-  captions?: Partial<Record<Direction, string>>
-}
+/** The direction photos as taken. The 360° view crops them to squares. */
+export default function PhotoGrid({ photos }: { photos: Record<Direction, string | null> }) {
+  const [open, setOpen] = useState<Direction | null>(null)
+  const dialogRef = useRef<HTMLDialogElement>(null)
 
-/**
- * Flat contact sheet of the six directions. Shown under the 360° view, and on
- * its own for the 1,000-odd observations with only a photo or two, where a
- * cube would be almost entirely grey.
- */
-export default function PhotoGrid({ photos, captions }: Props) {
-  const [lightbox, setLightbox] = useState<Direction | null>(null)
+  // showModal brings the focus trap, focus return and inert background.
+  useEffect(() => {
+    if (open) dialogRef.current?.showModal()
+  }, [open])
 
   return (
     <>
       <ul className="grid grid-cols-3 gap-1.5">
-        {DIRECTIONS.map((direction) => {
-          const url = photos[direction]
-          return (
-            <li key={direction}>
-              {url ? (
-                <button
-                  type="button"
-                  onClick={() => setLightbox(direction)}
-                  className="group relative block w-full overflow-hidden rounded border border-line"
-                >
-                  <img
-                    src={url}
-                    alt={`View facing ${DIRECTION_LABEL[direction]} from the observation site`}
-                    loading="lazy"
-                    className="aspect-[4/3] w-full bg-raised object-cover transition group-hover:opacity-85"
-                  />
-                  <span className="absolute bottom-0 left-0 bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-ink">
-                    {DIRECTION_LABEL[direction]}
-                  </span>
-                </button>
-              ) : (
-                <div
-                  className="relative flex aspect-[4/3] w-full items-center justify-center rounded border border-line"
-                  style={{ background: '#c3c9d1' }}
-                >
-                  <span className="text-[10px] font-medium text-[#6b7280]">No photo</span>
-                  <span className="absolute bottom-0 left-0 bg-black/45 px-1.5 py-0.5 text-[10px] font-medium text-white">
-                    {DIRECTION_LABEL[direction]}
-                  </span>
-                </div>
-              )}
-            </li>
-          )
-        })}
+        {DIRECTIONS.filter((direction) => photos[direction] !== null).map((direction) => (
+          <li key={direction}>
+            <button
+              type="button"
+              onClick={() => setOpen(direction)}
+              className="block w-full text-left text-sm"
+            >
+              <img
+                src={previewUrl(photos[direction]!)}
+                alt=""
+                loading="lazy"
+                onError={(event) => {
+                  const full = photos[direction]!
+                  if (event.currentTarget.src !== full) event.currentTarget.src = full
+                }}
+                className="aspect-[4/3] w-full bg-wash object-cover"
+              />
+              {DIRECTION_LABEL[direction]}
+            </button>
+          </li>
+        ))}
       </ul>
 
-      {lightbox && photos[lightbox] && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`${DIRECTION_LABEL[lightbox]} photo`}
-          onClick={() => setLightbox(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4"
+      {open && (
+        <dialog
+          ref={dialogRef}
+          aria-label={`Photo facing ${DIRECTION_LABEL[open].toLowerCase()}`}
+          onClose={() => setOpen(null)}
+          // A press on the backdrop lands on the dialog element itself.
+          onClick={(event) => event.target === event.currentTarget && dialogRef.current?.close()}
+          className="m-auto max-w-[min(64rem,calc(100vw-1.5rem))] bg-sheet text-ink backdrop:bg-black/80"
         >
-          <figure className="max-h-full max-w-3xl" onClick={(event) => event.stopPropagation()}>
-            <img
-              src={photos[lightbox]!}
-              alt={`View facing ${DIRECTION_LABEL[lightbox]}`}
-              className="max-h-[80vh] w-full rounded object-contain"
-            />
-            <figcaption className="mt-2 flex items-baseline justify-between gap-4 text-xs text-ink-muted">
-              <span>
-                Facing {DIRECTION_LABEL[lightbox]}
-                {captions?.[lightbox] ? ` · ${captions[lightbox]}` : ''}
-              </span>
-              <button
-                type="button"
-                onClick={() => setLightbox(null)}
-                className="rounded border border-line px-2 py-1 text-[11px] hover:text-leaf"
-              >
-                Close
-              </button>
-            </figcaption>
-          </figure>
-        </div>
+          <div className="flex items-center justify-between gap-4 p-2 pl-4">
+            <p className="font-semibold">{DIRECTION_LABEL[open]}</p>
+            <button type="button" onClick={() => dialogRef.current?.close()} className="btn">
+              Close
+            </button>
+          </div>
+          <img
+            src={photos[open]!}
+            alt={`View facing ${DIRECTION_LABEL[open].toLowerCase()} from the site`}
+            className="max-h-[80dvh] w-full object-contain"
+          />
+        </dialog>
       )}
     </>
   )

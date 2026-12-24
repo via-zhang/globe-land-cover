@@ -30,12 +30,12 @@ export default class ErrorBoundary extends Component<Props, State> {
     return (
       <div className="grid h-full place-items-center px-6 text-center">
         <div className="max-w-md">
-          <h1 className="text-lg font-semibold text-ink">Something went wrong</h1>
-          <p className="mt-2 font-mono text-xs break-words text-ink-muted">{error.message}</p>
+          <h1 className="text-lg font-semibold">Something went wrong</h1>
+          <p className="mt-2 text-sm break-words text-ink-soft">{error.message}</p>
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="mt-4 rounded-sm border border-line px-3 py-1.5 font-mono text-[10px] tracking-widest text-ink-muted uppercase transition hover:border-leaf/40 hover:text-leaf"
+            className="btn mt-4"
           >
             Reload
           </button>

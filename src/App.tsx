@@ -1,15 +1,19 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import DetailPanel from './components/DetailPanel'
 import FilterBar from './components/FilterBar'
-import MapView from './components/MapView'
+import MapKey from './components/MapKey'
+import MobileSheet, { PEEK } from './components/MobileSheet'
+import ObservationList from './components/ObservationList'
+import { Spinner } from './components/ui'
 import { loadBootstrap, toGeoJSON, type Bootstrap } from './lib/data'
-import { countMatching, matchesFilters, toMapFilter } from './lib/filters'
+import { createMatcher, toMapFilter } from './lib/filters'
+import { EMPTY_FILTERS, type Filters, type Projection, type ViewMode } from './lib/types'
+import { useTheme } from './lib/theme'
 import { useMediaQuery } from './lib/useMediaQuery'
-import MapLegend from './components/MapLegend'
-import MobileSheet from './components/MobileSheet'
-import { EMPTY_FILTERS, type ColorMode, type Filters, type Projection } from './lib/types'
 
-function readUrl(): { fid: number | null; filters: Filters } {
+const MapView = lazy(() => import('./components/MapView'))
+
+function readUrl(): { fid: number | null; filters: Filters; view: ViewMode } {
   const params = new URLSearchParams(window.location.search)
   const int = (key: string) => {
     const value = params.get(key)
@@ -19,6 +23,7 @@ function readUrl(): { fid: number | null; filters: Filters } {
   }
   return {
     fid: int('fid'),
+    view: params.get('view') === 'list' ? 'list' : 'map',
     filters: {
       from: int('from'),
       to: int('to'),
@@ -35,7 +40,7 @@ function readUrl(): { fid: number | null; filters: Filters } {
   }
 }
 
-function writeUrl(fid: number | null, filters: Filters) {
+function writeUrl(fid: number | null, filters: Filters, view: ViewMode) {
   const params = new URLSearchParams()
   if (fid !== null) params.set('fid', String(fid))
   if (filters.from !== null) params.set('from', String(filters.from))
@@ -44,6 +49,7 @@ function writeUrl(fid: number | null, filters: Filters) {
   if (filters.cover.length > 0) params.set('cover', filters.cover.join(','))
   if (!filters.includeUnclassified) params.set('unclassified', '0')
   if (filters.photosOnly) params.set('photos', '1')
+  if (view === 'list') params.set('view', 'list')
   const query = params.toString()
   window.history.replaceState(null, '', query ? `?${query}` : window.location.pathname)
 }
@@ -51,169 +57,226 @@ function writeUrl(fid: number | null, filters: Filters) {
 export default function App() {
   const initial = useRef(readUrl())
   const [data, setData] = useState<Bootstrap | null>(null)
-  const [loadError, setLoadError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState(false)
   const [filters, setFilters] = useState<Filters>(initial.current.filters)
   const [selectedFid, setSelectedFid] = useState<number | null>(initial.current.fid)
   const [fitBounds, setFitBounds] = useState<[number, number, number, number] | null>(null)
-  const [colorMode, setColorMode] = useState<ColorMode>('uniform')
   const [basemapFailed, setBasemapFailed] = useState(false)
+  const [mapAvailable, setMapAvailable] = useState(true)
+  const [chosenView, setView] = useState<ViewMode>(initial.current.view)
   const [projection, setProjection] = useState<Projection>('globe')
+  const [theme, toggleTheme] = useTheme()
   const wide = useMediaQuery('(min-width: 1024px)')
+  const view = mapAvailable ? chosenView : 'list'
 
   useEffect(() => {
     loadBootstrap()
-      .then(setData)
-      .catch((cause: unknown) =>
-        setLoadError(cause instanceof Error ? cause.message : 'Could not load data'),
-      )
+      .then((loaded) => {
+        const { fid, filters: opened } = initial.current
+        const country = loaded.countries.find((entry) => entry.code === opened.country)
+        // A shared observation decides where the map opens; failing that, the country.
+        if (fid === null && country?.bbox) setFitBounds(country.bbox)
+        setData(loaded)
+      })
+      .catch((cause: unknown) => {
+        console.error(cause)
+        setLoadError(true)
+      })
   }, [])
 
   useEffect(() => {
-    writeUrl(selectedFid, filters)
-  }, [selectedFid, filters])
+    writeUrl(selectedFid, filters, chosenView)
+  }, [selectedFid, filters, chosenView])
 
   const geojson = useMemo(() => (data ? toGeoJSON(data.points) : null), [data])
   const mapFilter = useMemo(
     () => (data ? toMapFilter(filters, data.countries) : null),
     [filters, data],
   )
-  const visible = useMemo(
-    () => (data ? countMatching(data.points, filters, data.countries) : 0),
+  const matches = useMemo(
+    () => (data ? createMatcher(data.points, filters, data.countries) : null),
     [data, filters],
+  )
+  const matching = useMemo(
+    () => (data && matches ? data.points.fid.map((_, index) => index).filter(matches) : []),
+    [data, matches],
   )
 
   // fid values are contiguous from 1, but map explicitly rather than assume it.
-  const indexByFid = useMemo(() => {
-    if (!data) return null
-    const map = new Map<number, number>()
-    data.points.fid.forEach((fid, index) => map.set(fid, index))
-    return map
-  }, [data])
+  const indexByFid = useMemo(
+    () => new Map(data?.points.fid.map((fid, index) => [fid, index])),
+    [data],
+  )
+  const selectedIndex = selectedFid === null ? undefined : indexByFid.get(selectedFid)
 
-  const outsideFilters = useMemo(() => {
-    if (!data || !indexByFid || selectedFid === null) return false
-    const index = indexByFid.get(selectedFid)
-    if (index === undefined) return false
-    return !matchesFilters(index, data.points, filters, data.countries)
-  }, [data, indexByFid, selectedFid, filters])
+  const selectedAt = useMemo<[number, number] | null>(
+    () =>
+      data && selectedIndex !== undefined
+        ? [data.points.lon[selectedIndex], data.points.lat[selectedIndex]]
+        : null,
+    [data, selectedIndex],
+  )
+
+  // Rounding stacks sites on shared positions, where only the top one can be
+  // clicked. The panel steps through the rest.
+  const neighbours = useMemo(() => {
+    if (!data || !selectedAt) return []
+    const { lon, lat, fid } = data.points
+    return matching
+      .filter((index) => lon[index] === selectedAt[0] && lat[index] === selectedAt[1])
+      .map((index) => fid[index])
+  }, [data, matching, selectedAt])
 
   const updateFilters = useCallback(
     (next: Partial<Filters>) => {
-      setFilters((current) => {
-        const merged = { ...current, ...next }
-        if (next.country !== undefined && next.country !== current.country && data) {
-          const country = data.countries.find((entry) => entry.code === next.country)
-          if (country?.bbox) setFitBounds(country.bbox)
-        }
-        return merged
-      })
+      setFilters((current) => ({ ...current, ...next }))
+      const country = data?.countries.find((entry) => entry.code === next.country)
+      if (country?.bbox) setFitBounds(country.bbox)
     },
     [data],
   )
 
-  const reset = useCallback(() => setFilters(EMPTY_FILTERS), [])
-
-  const handleSelect = useCallback((fid: number) => {
-    setSelectedFid(fid)
-  }, [])
-
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && selectedFid !== null) setSelectedFid(null)
+      // An open photo handles its own Escape.
+      if (event.key === 'Escape' && !document.querySelector('dialog[open]')) setSelectedFid(null)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [selectedFid])
+  }, [])
 
   if (loadError) {
     return (
-      <div className="grid h-full place-items-center px-6 text-center">
+      <main className="grid h-full place-items-center px-6">
         <div className="max-w-md">
-          <h1 className="text-lg font-semibold text-ink">Could not load the data files</h1>
-          <p className="mt-2 text-sm text-ink-muted">{loadError}</p>
-          <p className="mt-4 text-xs text-ink-faint">
-            Run <code className="rounded bg-raised px-1 py-0.5 font-mono">npm run data</code> to
-            generate <code className="font-mono">public/data</code> from the GeoPackage, then
-            reload.
-          </p>
+          <h1 className="text-xl font-bold">The observations could not be loaded</h1>
+          <p className="mt-2">Check your connection, then reload the page.</p>
+          <button type="button" className="btn mt-4" onClick={() => window.location.reload()}>
+            Reload
+          </button>
+          {import.meta.env.DEV && (
+            <p className="mt-4 text-sm text-ink-soft">
+              Developing locally? Run <code>npm run data</code> to generate <code>public/data</code>.
+            </p>
+          )}
         </div>
-      </div>
+      </main>
     )
   }
 
   if (!data || !geojson || !mapFilter) {
     return (
-      <div className="grid h-full place-items-center">
-        <div className="flex items-center gap-3 text-sm text-ink-muted">
-          <span className="h-4 w-4 animate-spin rounded-full border-2 border-line border-t-leaf" />
-          Loading observations…
-        </div>
-      </div>
+      <main className="grid h-full place-items-center">
+        <Spinner label="Loading observations…" />
+      </main>
     )
   }
 
-  return (
-    <div className="flex h-full flex-col lg:flex-row">
-      <main className="relative min-h-0 flex-1">
-        <MapView
-          points={geojson}
-          outlines={data.outlines}
-          filter={mapFilter}
-          selectedFid={selectedFid}
-          fitBounds={fitBounds}
-          colorMode={colorMode}
-          coverGroups={data.meta.coverGroups}
-          projection={projection}
-          onSelect={handleSelect}
-          onBasemapFallback={() => setBasemapFailed(true)}
-        />
-        {basemapFailed && (
-          <p className="pointer-events-none absolute inset-x-0 top-20 z-20 mx-auto w-fit max-w-[90%] rounded-md border border-line bg-base/92 px-3 py-1.5 text-center font-mono text-[10px] tracking-wide text-ink-muted backdrop-blur-md">
-            Basemap tiles unavailable; showing outlines and observations only
-          </p>
-        )}
-        <MapLegend
-          meta={data.meta}
-          mode={colorMode}
-          onChange={setColorMode}
-          projection={projection}
-          onProjectionChange={setProjection}
-        />
-        <FilterBar
-          meta={data.meta}
-          countries={data.countries}
-          calendar={data.calendar}
-          filters={filters}
-          visible={visible}
-          onChange={updateFilters}
-          onReset={reset}
-        />
-      </main>
+  const panel = selectedFid !== null && (
+    <DetailPanel
+      fid={selectedFid}
+      meta={data.meta}
+      outlines={data.outlines}
+      outsideFilters={selectedIndex !== undefined && !matches!(selectedIndex)}
+      neighbours={neighbours}
+      onSelect={setSelectedFid}
+      onClose={() => setSelectedFid(null)}
+    />
+  )
 
-      {selectedFid !== null &&
-        (wide ? (
-          /* Wide screens: a fixed rail beside the map. */
-          <aside className="w-[30rem] shrink-0 border-l border-line xl:w-[34rem]">
-            <DetailPanel
-              fid={selectedFid}
-              meta={data.meta}
-              outlines={data.outlines}
-              outsideFilters={outsideFilters}
-              onClose={() => setSelectedFid(null)}
-            />
-          </aside>
-        ) : (
-          /* Narrow screens: a sheet over the map, draggable between heights. */
-          <MobileSheet onClose={() => setSelectedFid(null)}>
-            <DetailPanel
-              fid={selectedFid}
-              meta={data.meta}
-              outlines={data.outlines}
-              outsideFilters={outsideFilters}
-              onClose={() => setSelectedFid(null)}
-            />
-          </MobileSheet>
-        ))}
+  return (
+    <div className="relative flex h-full flex-col">
+      <FilterBar
+        meta={data.meta}
+        countries={data.countries}
+        calendar={data.calendar}
+        filters={filters}
+        visible={matching.length}
+        view={view}
+        mapAvailable={mapAvailable}
+        onChange={updateFilters}
+        onReset={() => setFilters(EMPTY_FILTERS)}
+        onViewChange={setView}
+        theme={theme}
+        onThemeToggle={toggleTheme}
+      />
+
+      <div className="relative flex min-h-0 flex-1">
+        <main className="relative min-w-0 flex-1">
+          {view === 'list' ? (
+            <div className="flex h-full flex-col">
+              {!mapAvailable && (
+                <p className="border-b border-line bg-wash px-4 py-2 text-sm">
+                  This browser can't draw the map, so observations are listed instead.
+                </p>
+              )}
+              <div className="min-h-0 flex-1">
+                <ObservationList
+                  data={data}
+                  matching={matching}
+                  selectedFid={selectedFid}
+                  onSelect={setSelectedFid}
+                />
+              </div>
+            </div>
+          ) : (
+            <>
+              <Suspense
+                fallback={
+                  <div className="grid h-full place-items-center">
+                    <Spinner label="Loading map…" />
+                  </div>
+                }
+              >
+                <MapView
+                  points={geojson}
+                  outlines={data.outlines}
+                  filter={mapFilter}
+                  cover={filters.cover}
+                  selectedFid={selectedFid}
+                  selectedAt={selectedAt}
+                  coveredBottom={
+                    selectedFid !== null && !wide ? Math.round(window.innerHeight * PEEK) : 0
+                  }
+                  fitBounds={fitBounds}
+                  projection={projection}
+                  theme={theme}
+                  onSelect={setSelectedFid}
+                  onBasemapFallback={() => setBasemapFailed(true)}
+                  onUnavailable={() => setMapAvailable(false)}
+                />
+              </Suspense>
+              <MapKey
+                meta={data.meta}
+                filters={filters}
+                onChange={updateFilters}
+                projection={projection}
+                onProjectionChange={setProjection}
+                defaultOpen={wide}
+              />
+              {(basemapFailed || matching.length === 0) && (
+                <p
+                  role="status"
+                  className="absolute inset-x-0 bottom-28 mx-auto w-fit max-w-[90%] border border-edge bg-sheet px-3 py-2 text-sm"
+                >
+                  {matching.length === 0
+                    ? 'No observations match these filters.'
+                    : 'The background map is unavailable. Observations are still shown.'}
+                </p>
+              )}
+            </>
+          )}
+        </main>
+
+        {panel &&
+          (wide ? (
+            <aside aria-label="Selected observation" className="w-120 shrink-0 border-l border-ink xl:w-136">
+              {panel}
+            </aside>
+          ) : (
+            <MobileSheet onClose={() => setSelectedFid(null)}>{panel}</MobileSheet>
+          ))}
+      </div>
     </div>
   )
 }

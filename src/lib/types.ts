@@ -14,13 +14,10 @@ export interface Meta {
   epoch: string
   dayRange: [number, number]
   dateRange: [string, string]
-  coverGroups: CoverGroup[]
   coverCounts: Record<string, number>
   unclassified: number
   withPhotos: number
   withoutPhotos: number
-  columns: string[]
-  attribution: Record<string, string>
 }
 
 export interface Country {
@@ -48,8 +45,6 @@ export interface PointIndex {
   pc: number[]
 }
 
-export type ColorMode = 'uniform' | 'cover'
-
 /**
  * `globe` renders a sphere when zoomed out and eases into mercator as you zoom
  * in; `mercator` is always flat. MapLibre implements no equal-area projection,
@@ -57,13 +52,15 @@ export type ColorMode = 'uniform' | 'cover'
  */
 export type Projection = 'globe' | 'mercator'
 
-/** One observation with every attribute the GeoPackage carried. */
+/** One observation, positioned to about 1 km, with the attributes the site shows. */
 export interface Observation {
   fid: number
   lon: number
   lat: number
   [column: string]: string | number | undefined
 }
+
+export type ViewMode = 'map' | 'list'
 
 export interface Filters {
   /** Day indices since epoch, inclusive. */

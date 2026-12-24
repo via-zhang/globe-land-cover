@@ -1,0 +1,38 @@
+name: Test
+
+on:
+  pull_request:
+  # The deploy runs these first.
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [chromium, firefox, webkit, iphone, android]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - run: npm ci
+      # Not on deploys: a new advisory should not block an unrelated release.
+      - if: github.event_name == 'pull_request'
+        run: npm audit --omit=dev --audit-level=high
+      - run: npm run data
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npx playwright test --project ${{ matrix.project }}

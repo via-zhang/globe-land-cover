@@ -1,5 +1,6 @@
-import { EMPTY_FILTERS, type Country, type Filters, type Meta } from '../lib/types'
 import { isActive } from '../lib/filters'
+import type { Theme } from '../lib/theme'
+import type { Country, Filters, Meta, ViewMode } from '../lib/types'
 import CountryFilter from './CountryFilter'
 import CoverFilter from './CoverFilter'
 import DateFilter from './DateFilter'
@@ -10,8 +11,14 @@ interface Props {
   calendar: Array<[number, number]>
   filters: Filters
   visible: number
+  view: ViewMode
+  /** False when the browser cannot draw the map, which leaves only the list. */
+  mapAvailable: boolean
   onChange: (next: Partial<Filters>) => void
   onReset: () => void
+  onViewChange: (view: ViewMode) => void
+  theme: Theme
+  onThemeToggle: () => void
 }
 
 export default function FilterBar({
@@ -20,70 +27,82 @@ export default function FilterBar({
   calendar,
   filters,
   visible,
+  view,
+  mapAvailable,
   onChange,
   onReset,
+  onViewChange,
+  theme,
+  onThemeToggle,
 }: Props) {
   const active = isActive(filters)
 
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-0 z-20 p-3">
-      <div className="grain lit-edge pointer-events-auto flex flex-wrap items-center gap-1.5 rounded-lg border border-line bg-base/92 p-2 shadow-xl shadow-black/50 backdrop-blur-md">
-        <h1 className="mr-2 hidden shrink-0 items-center gap-2 pl-1.5 lg:flex">
-          <span className="h-3 w-0.5 rounded-full bg-leaf" aria-hidden />
-          <span className="font-mono text-[10px] font-medium tracking-[0.16em] text-ink uppercase">
-            Globe Land Cover
-          </span>
-        </h1>
+    <header className="relative z-20 flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-ink bg-sheet pt-[max(0.625rem,env(safe-area-inset-top))] pr-[max(0.75rem,env(safe-area-inset-right))] pb-2.5 pl-[max(0.75rem,env(safe-area-inset-left))]">
+      <h1 className="text-lg leading-none font-bold sm:text-xl">GLOBE Land Cover</h1>
 
+      <div className="order-last grid w-full grid-cols-2 gap-2 sm:flex sm:flex-wrap xl:order-none xl:w-auto">
         <DateFilter meta={meta} filters={filters} onChange={onChange} calendar={calendar} />
         <CountryFilter countries={countries} filters={filters} onChange={onChange} />
         <CoverFilter meta={meta} filters={filters} onChange={onChange} />
-
         <button
           type="button"
           onClick={() => onChange({ photosOnly: !filters.photosOnly })}
           aria-pressed={filters.photosOnly}
-          title={`${meta.withPhotos.toLocaleString()} observations have at least one direction photo`}
-          className={`rounded-md border px-2.5 py-1.5 text-xs transition ${
-            filters.photosOnly
-              ? 'border-leaf/50 bg-leaf/10 text-leaf'
-              : 'border-line bg-surface text-ink-muted hover:bg-raised'
-          }`}
+          className="btn"
         >
           Has photos
         </button>
-
-        <div className="ml-auto flex items-center gap-2 pr-1">
-          <p className="font-mono text-[11px] whitespace-nowrap text-ink-muted">
-            <span className={active ? 'text-leaf' : 'text-ink'}>{visible.toLocaleString()}</span>
-            <span className="text-ink-faint"> / {meta.total.toLocaleString()}</span>
-          </p>
-          {active && (
-            <button
-              type="button"
-              onClick={onReset}
-              className="rounded border border-line px-2 py-1 text-[11px] text-ink-muted transition hover:border-leaf/40 hover:text-leaf"
-            >
-              Clear
-            </button>
-          )}
-        </div>
       </div>
 
-      {active && visible === 0 && (
-        <p className="pointer-events-auto mt-2 inline-block rounded-md border border-line bg-base/92 px-3 py-2 text-xs text-ink-muted backdrop-blur-md">
-          No observations match these filters.{' '}
+      <div className="ml-auto flex items-center gap-2">
+        <p className="mr-1 text-sm text-ink-soft" role="status">
+          <span className="font-semibold text-ink">{visible.toLocaleString()}</span>
+          {active ? ` of ${meta.total.toLocaleString()}` : ''}
+          <span className="max-sm:sr-only"> observations</span>
+        </p>
+        {active && (
+          <button type="button" onClick={onReset} className="btn">
+            Clear
+          </button>
+        )}
+        {mapAvailable && (
           <button
             type="button"
-            onClick={onReset}
-            className="text-leaf underline underline-offset-2"
+            onClick={() => onViewChange(view === 'map' ? 'list' : 'map')}
+            className="btn"
           >
-            Reset
+            {view === 'map' ? 'List' : 'Map'}
           </button>
-        </p>
-      )}
-    </div>
+        )}
+        <button
+          type="button"
+          onClick={onThemeToggle}
+          aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+          title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
+          className="btn w-9 px-0 pointer-coarse:w-11"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            className="h-5 w-5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden
+          >
+            {theme === 'dark' ? (
+              <>
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1" />
+              </>
+            ) : (
+              <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" />
+            )}
+          </svg>
+        </button>
+      </div>
+    </header>
   )
 }
-
-export { EMPTY_FILTERS }

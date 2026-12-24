@@ -57,7 +57,7 @@ export default function Calendar({
   const canPrev = startOfMonth(month) > startOfMonth(min)
   const canNext = startOfMonth(month) < startOfMonth(max)
 
-  const shades = ['', 'bg-leaf/[0.08]', 'bg-leaf/[0.18]', 'bg-leaf/30']
+  const shades = ['', 'bg-ink/6', 'bg-ink/14', 'bg-ink/24']
 
   return (
     <div>
@@ -67,13 +67,13 @@ export default function Calendar({
           disabled={!canPrev}
           onClick={() => onMonthChange(addMonths(month, -1))}
           aria-label="Previous month"
-          className="grid h-6 w-6 place-items-center rounded border border-line text-ink-muted transition enabled:hover:border-leaf/40 enabled:hover:text-leaf disabled:opacity-25"
+          className="btn w-9 px-0 pointer-coarse:w-11"
         >
           <svg viewBox="0 0 12 12" className="h-3 w-3" aria-hidden>
             <path d="M7.5 2.5 4 6l3.5 3.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
           </svg>
         </button>
-        <p className="text-[13px] font-medium text-ink">
+        <p className="font-semibold">
           {month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
         </p>
         <button
@@ -81,7 +81,7 @@ export default function Calendar({
           disabled={!canNext}
           onClick={() => onMonthChange(addMonths(month, 1))}
           aria-label="Next month"
-          className="grid h-6 w-6 place-items-center rounded border border-line text-ink-muted transition enabled:hover:border-leaf/40 enabled:hover:text-leaf disabled:opacity-25"
+          className="btn w-9 px-0 pointer-coarse:w-11"
         >
           <svg viewBox="0 0 12 12" className="h-3 w-3" aria-hidden>
             <path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
@@ -93,7 +93,7 @@ export default function Calendar({
         {WEEKDAYS.map((day, index) => (
           <div
             key={index}
-            className="pb-1 text-center font-mono text-[9px] tracking-widest text-ink-faint uppercase"
+            className="pb-1 text-center text-xs text-ink-soft"
           >
             {day}
           </div>
@@ -121,15 +121,13 @@ export default function Calendar({
                 year: 'numeric',
               })}
               aria-pressed={isStart || isEnd}
-              className={`relative h-8 font-mono text-[11px] transition disabled:opacity-20 ${
+              className={`h-9 text-sm disabled:text-ink-soft disabled:opacity-60 pointer-coarse:h-11 ${
                 isStart || isEnd
-                  ? 'z-10 rounded bg-leaf font-semibold text-black'
-                  : inside
-                    ? 'bg-leaf/25 text-ink'
-                    : openTail
-                      ? `bg-leaf/12 text-ink ${shade}`
-                      : `rounded text-ink enabled:hover:bg-raised ${shade}`
-              } ${sameDay(date, today) && !isStart && !isEnd ? 'font-semibold text-leaf' : ''}`}
+                  ? 'bg-ink font-semibold text-sheet'
+                  : `${shade} enabled:hover:outline enabled:hover:outline-ink ${
+                      inside || openTail ? 'border-y-2 border-ink' : ''
+                    } ${sameDay(date, today) ? 'font-bold underline' : ''}`
+              }`}
             >
               {date.getDate()}
             </button>

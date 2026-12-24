@@ -16,7 +16,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+
   build:
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -33,7 +37,7 @@ jobs:
 
       - run: npm ci
 
-      # public/data is generated, not committed: ~103 MB across 266 shards
+      # public/data is generated, not committed: ~66 MB across 266 shards
       # rebuilt from the GeoPackage on every deploy.
       - name: Build data from the GeoPackage
         run: npm run data

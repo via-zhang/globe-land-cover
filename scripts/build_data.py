@@ -6,8 +6,8 @@ Reads globe_land_cover.gpkg (a plain SQLite file) and writes into public/data:
   countries.json  99 entries: code, name, count, zoom bbox (Natural Earth)
   points.json     columnar map index: fid, lon, lat, day, country, cover, photos
   calendar.json   [[dayIndex, count], ...] for the calendar heatmap
-  outlines.json   country outlines for the dark basemap
-  obs/NNNN.json   full attributes, 250 observations per shard
+  outlines.json   country outlines for the basemap
+  obs/NNNN.json   displayed attributes, 250 observations per shard
 
 Country outlines and zoom boxes come from Natural Earth (public domain). The
 source GeoJSON is cached under scripts/vendor/ so repeat builds need no network.
@@ -48,39 +48,72 @@ DIRECTIONS = ["North", "East", "South", "West", "Upward", "Downward"]
 # Only the four horizontal directions carry MUC classification strings.
 CLASSIFIED_DIRECTIONS = ["North", "East", "South", "West"]
 
-# Canonical land-cover groups. The GPKG mixes two MUC vocabularies: the short
-# GLOBE Observer list ("Trees", "Wetlands") and the full MUC hierarchy
-# ("Closed Forest", "Wetland"). Both normalise into these eight with no
-# leftovers - verified against every distinct value in the file.
-COVER_GROUPS = [
-    {"id": 0, "label": "Forest / Trees", "color": "#2f9e58"},
-    {"id": 1, "label": "Grassland / Herbaceous", "color": "#a3c556"},
-    {"id": 2, "label": "Shrubland", "color": "#c99a3f"},
-    {"id": 3, "label": "Cultivated", "color": "#e0b33a"},
-    {"id": 4, "label": "Barren", "color": "#b08968"},
-    {"id": 5, "label": "Urban", "color": "#c96f6f"},
-    {"id": 6, "label": "Open Water", "color": "#4a9fd8"},
-    {"id": 7, "label": "Wetland", "color": "#5ec0b0"},
+# Canonical land-cover groups, shared with the web app. The GPKG mixes two MUC
+# vocabularies: the short GLOBE Observer list ("Trees", "Wetlands") and the
+# full MUC hierarchy ("Closed Forest", "Wetland"). Both normalise into these
+# eight with no leftovers - verified against every distinct value in the file.
+with open(os.path.join(ROOT, "src", "lib", "coverGroups.json"), encoding="utf-8") as _f:
+    COVER_GROUPS = json.load(_f)
+
+COVER_LOOKUP = {alias: group["id"] for group in COVER_GROUPS for alias in group["aliases"]}
+
+# --------------------------------------------------------------------------
+# Privacy
+#
+# The source data is public, but many sites are somebody's home. Everything in
+# public/data is limited to what the site displays: columns are published by
+# allowlist (no observer, team, organisation or site names), and positions are
+# rounded to about 1 km.
+# --------------------------------------------------------------------------
+
+COORDINATE_PLACES = 2
+
+FREE_TEXT = ["FieldNotes"] + [f"{d}Caption" for d in DIRECTIONS] + [
+    f"Feature{i}Caption" for i in range(1, 5)
+]
+PHOTO_COLUMNS = [f"{d}PhotoUrl" for d in DIRECTIONS] + [
+    f"Feature{i}PhotoUrl" for i in range(1, 5)
+]
+PUBLISHED_COLUMNS = [
+    "MeasuredDate",
+    "DataSource",
+    "CountryCode",
+    "CountryName",
+    "Elevation",
+    "MucCode",
+    "MucDescription",
+    "MucDetails",
+    "DryGround",
+    "Muddy",
+    "StandingWater",
+    "SnowIce",
+    "RainingSnowing",
+    "LeavesOnTrees",
+    *[f"{d}Classifications" for d in CLASSIFIED_DIRECTIONS],
+    *PHOTO_COLUMNS,
+    *FREE_TEXT,
 ]
 
-COVER_LOOKUP = {
-    "Trees": 0,
-    "Woodland": 0,
-    "Closed Forest": 0,
-    "Herbaceous/Grassland": 1,
-    "Herbaceous Vegetation": 1,
-    "Shrubs": 2,
-    "Shrubland or Thicket": 2,
-    "Dwarf-Shrubland or Dwarf-Thicket": 2,
-    "Cultivated": 3,
-    "Cultivated Land": 3,
-    "Barren": 4,
-    "Barren Land": 4,
-    "Urban": 5,
-    "Open Water": 6,
-    "Wetland": 7,
-    "Wetlands": 7,
-}
+# Details in free text that would identify a person or undo the rounding.
+REDACTIONS = [
+    re.compile(pattern, re.IGNORECASE)
+    for pattern in (
+        r"(?:https?://|www\.)\S+",
+        r"[\w.+-]+@[\w-]+\.[\w.-]+",
+        r"-?\d{1,3}\.\d{3,}",
+        r"\d{1,3}\s*°\s*\d{1,2}(?:\.\d+)?(?:\s*['’′]\s*[\d.]*\s*[\"”″]?)?",
+        r"(?<![\d.])\+?\(?\d{2,4}\)?[-\s.]\d{3}[-\s.]\d{4}(?!\d)",
+        r"\b\d{1,5}\s+(?:[a-z.]+\s+){1,3}"
+        r"(?:street|st|road|rd|avenue|ave|lane|ln|drive|dr|court|ct|blvd|boulevard)\b",
+    )
+]
+
+
+def redact(text: str) -> str:
+    for pattern in REDACTIONS:
+        text = pattern.sub("[removed]", text)
+    return text
+
 
 # "70% MUC 12 (n) [Trees, Loosely Spaced, Deciduous - Needle Leaved]; 60% ..."
 CLASSIFICATION_RE = re.compile(
@@ -218,7 +251,8 @@ def photo_url(value: str | None) -> str | None:
     if text.lower() in PHOTO_SENTINELS:
         return None
     first = re.split(r"[;,\s]+", text)[0].strip()
-    return first if first.lower().startswith("http") else None
+    # The page's security policy allows images from this host only.
+    return first if first.startswith("https://data.globe.gov/") else None
 
 
 def cover_groups_for(row: sqlite3.Row) -> list[int]:
@@ -295,16 +329,10 @@ def main() -> None:
     connection = sqlite3.connect(GPKG)
     connection.row_factory = sqlite3.Row
 
-    columns = [
-        info[1]
-        for info in connection.execute(f"PRAGMA table_info('{TABLE}')")
-        if info[1] not in ("fid", "geom")
-    ]
-
     print("reading observations ...")
     rows = connection.execute(f'SELECT * FROM "{TABLE}" ORDER BY fid').fetchall()
     connection.close()
-    print(f"  {len(rows)} observations, {len(columns)} attribute columns")
+    print(f"  {len(rows)} observations")
 
     print("building country table ...")
     ne50 = fetch_natural_earth(NE_50M, "ne_50m_admin_0_countries.geojson")
@@ -352,8 +380,8 @@ def main() -> None:
         lon, lat = decode_point(row["geom"])
         day = day_index(row["MeasuredDate"])
         fids.append(row["fid"])
-        lons.append(round(lon, 5))
-        lats.append(round(lat, 5))
+        lons.append(round(lon, COORDINATE_PLACES))
+        lats.append(round(lat, COORDINATE_PLACES))
         days.append(day)
         # 255 marks the 32 observations with no country code.
         country_ids.append(country_index.get((row["CountryCode"] or "").strip(), 255))
@@ -373,8 +401,12 @@ def main() -> None:
         records = []
         for row in chunk:
             lon, lat = decode_point(row["geom"])
-            record = {"fid": row["fid"], "lon": round(lon, 6), "lat": round(lat, 6)}
-            for column in columns:
+            record = {
+                "fid": row["fid"],
+                "lon": round(lon, COORDINATE_PLACES),
+                "lat": round(lat, COORDINATE_PLACES),
+            }
+            for column in PUBLISHED_COLUMNS:
                 value = row[column]
                 if value is None:
                     continue
@@ -382,6 +414,12 @@ def main() -> None:
                     value = value.strip()
                     if not value:
                         continue
+                if column in PHOTO_COLUMNS:
+                    value = photo_url(value)
+                    if value is None:
+                        continue
+                elif column in FREE_TEXT:
+                    value = redact(value)
                 record[column] = value
             records.append(record)
         path = os.path.join(OUT, "obs", f"{start // SHARD:04d}.json")
@@ -401,7 +439,6 @@ def main() -> None:
             min(row["MeasuredDate"] for row in rows),
             max(row["MeasuredDate"] for row in rows),
         ],
-        "coverGroups": COVER_GROUPS,
         "coverCounts": {
             str(group["id"]): sum(1 for c in covers if group["id"] in c)
             for group in COVER_GROUPS
@@ -409,13 +446,6 @@ def main() -> None:
         "unclassified": sum(1 for c in covers if not c),
         "withPhotos": sum(1 for count in photo_counts if count > 0),
         "withoutPhotos": sum(1 for count in photo_counts if count == 0),
-        "columns": columns,
-        "attribution": {
-            "basemap": "© OpenStreetMap contributors © CARTO",
-            "boundaries": "Natural Earth (public domain)",
-            "imagery": "Microsoft Planetary Computer",
-            "observations": "NASA GLOBE Program",
-        },
     }
 
     sizes = {

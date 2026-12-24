@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 /** Heights the sheet settles on, as a fraction of the viewport. */
-const PEEK = 0.62
+export const PEEK = 0.55
 const FULL = 0.92
 /** Dragged below this, the sheet closes instead of snapping back. */
 const DISMISS = 0.34
@@ -84,7 +84,7 @@ export default function MobileSheet({ children, onClose }: Props) {
   return (
     <aside
       style={{ height }}
-      className={`absolute inset-x-0 bottom-0 z-40 rounded-t-xl border-t border-line shadow-2xl shadow-black/70 ${
+      className={`absolute inset-x-0 bottom-0 z-10 max-h-full border-t border-ink bg-sheet ${
         dragging ? '' : 'transition-[height] duration-200'
       }`}
     >
@@ -102,11 +102,11 @@ export default function MobileSheet({ children, onClose }: Props) {
           event.preventDefault()
           setHeight(window.innerHeight * (expanded ? PEEK : FULL))
         }}
-        className="absolute inset-x-0 top-0 z-10 flex h-7 touch-none cursor-grab items-center justify-center rounded-t-xl bg-surface active:cursor-grabbing"
+        className="absolute inset-x-0 top-0 z-10 flex h-8 touch-none cursor-grab items-center justify-center bg-sheet active:cursor-grabbing"
       >
-        <span className="h-1 w-10 rounded-full bg-line" />
+        <span className="h-1 w-10 rounded-full bg-edge" />
       </div>
-      <div className="h-full overflow-hidden rounded-t-xl pt-7">{children}</div>
+      <div className="h-full overflow-hidden pt-8">{children}</div>
     </aside>
   )
 }

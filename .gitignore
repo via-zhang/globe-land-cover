@@ -13,3 +13,7 @@ public/data/
 # CI builds are reproducible and do not depend on a CDN being reachable.
 
 tsconfig.tsbuildinfo
+
+# Playwright
+test-results/
+playwright-report/
